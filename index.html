@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><title>Movie Quiz</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#000;color:#fff;font-family:system-ui,"Segoe UI",sans-serif;overflow:hidden}
+#view{position:fixed;inset:0;overflow:hidden;background:#000}
+#frame{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform}
+#bg{position:absolute;inset:-40px;width:calc(100% + 80px);height:calc(100% + 80px);object-fit:cover;filter:blur(30px) brightness(.35);display:none}
+#poster{position:absolute;inset:0;display:none;align-items:center;justify-content:center;padding:16px 16px 96px;z-index:2}
+#poster img{height:100%;width:auto}
+body.poster #hud{padding:30px 32px 18px;background:linear-gradient(transparent,rgba(0,0,0,.7))}
+body.poster #center{display:none}
+body.poster #title,body.poster #hint,body.poster #count{display:none}
+body.poster #right{font-size:8px;color:#999}
+body.poster #hud{padding:20px 24px 12px}
+body.poster #poster{padding:16px 16px 56px}
+#poster img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px;box-shadow:0 20px 60px #000}
+#hud{position:fixed;left:0;right:0;bottom:0;padding:60px 32px 22px;background:linear-gradient(transparent,rgba(0,0,0,.85));
+     display:flex;align-items:flex-end;justify-content:space-between;gap:24px;pointer-events:none;text-shadow:0 2px 8px #000}
+#left{display:flex;flex-direction:column;gap:6px;min-width:0}
+#title{font-size:36px;font-weight:700}
+#hint{font-size:18px;color:#ddd}
+#center{display:flex;flex-direction:column;align-items:center;gap:8px}
+#timer{font-size:60px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1}
+#bar{width:min(420px,40vw);height:7px;background:rgba(255,255,255,.2);border-radius:4px;overflow:hidden}
+#fill{height:100%;width:100%;background:#fff}
+#timer{display:none!important}
+#right{text-align:right;font-size:8px;color:#bbb;line-height:1.8}
+#right kbd{padding:0 4px;border-radius:2px}
+#count{font-size:18px;color:#fff}
+kbd{background:rgba(255,255,255,.18);border-radius:4px;padding:1px 7px;font-family:inherit}
+.ready #timer{color:#f5b400}
+.paused #timer{opacity:.45}
+.paused #timer::after{content:" ❚❚";font-size:28px;vertical-align:middle}
+#start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#000;z-index:5;text-align:center}
+#start h1{font-size:48px;margin:0}#start p{color:#aaa;font-size:19px;margin:0}
+
+#teams{position:fixed;right:22px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:14px;z-index:4;pointer-events:none}
+.team{position:relative;width:132px;padding:10px 14px 12px;border-radius:14px;background:rgba(0,0,0,.55);backdrop-filter:blur(6px);
+      border:2px solid var(--c);text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.5);transition:transform .2s}
+.team .name{font-size:15px;font-weight:700;letter-spacing:2px;color:var(--c);text-transform:uppercase}
+.team{width:110px;padding:8px 12px 10px}
+.team .pts{font-size:46px;font-weight:800;line-height:1.05;font-variant-numeric:tabular-nums}
+.team.up{animation:up .7s ease-out}
+.team.down{animation:down .45s ease-in-out}
+@keyframes up{0%{transform:scale(1);box-shadow:0 0 0 0 var(--c)}25%{transform:scale(1.22);box-shadow:0 0 50px 12px var(--c)}100%{transform:scale(1);box-shadow:0 6px 24px rgba(0,0,0,.5)}}
+@keyframes down{0%,100%{transform:translateX(0)}20%{transform:translateX(-9px)}40%{transform:translateX(9px)}60%{transform:translateX(-6px)}80%{transform:translateX(6px)}}
+.fly{position:absolute;left:50%;top:40%;font-size:34px;font-weight:900;color:var(--c);text-shadow:0 0 14px var(--c),0 2px 6px #000;pointer-events:none;animation:fly 1s ease-out forwards}
+.fly.neg{color:#ff5a5a;--c:#ff5a5a}
+@keyframes fly{0%{transform:translate(-50%,0) scale(.6);opacity:0}15%{opacity:1;transform:translate(-50%,-10px) scale(1.3)}100%{transform:translate(-50%,-70px) scale(1);opacity:0}}
+#burst{position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0}
+#burst.on{animation:burst .8s ease-out}
+@keyframes burst{0%{opacity:.55}100%{opacity:0}}
+
+#win{position:fixed;inset:0;z-index:10;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.72);backdrop-filter:blur(8px)}
+#win.on{display:flex}
+#card{text-align:center;padding:46px 80px;border-radius:28px;background:#111;border:5px solid var(--c);box-shadow:0 0 90px 10px var(--c);animation:pop .7s cubic-bezier(.2,1.6,.4,1)}
+#card .l1{font-size:34px;letter-spacing:8px;color:#ddd;font-weight:700}
+#card .l2{font-size:110px;font-weight:900;color:var(--c);text-shadow:0 0 40px var(--c);line-height:1.1;margin:10px 0}
+#card .l3{font-size:30px;color:#bbb}
+#card .sw{display:flex;gap:18px;justify-content:center;margin:18px 0 6px}
+#card .sw i{width:70px;height:70px;border-radius:16px;display:block;background:var(--c);box-shadow:0 0 30px var(--c)}
+@keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
+.conf{position:fixed;top:-20px;width:12px;height:18px;z-index:11;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+</style></head><body>
+<div id="view"><img id="bg" alt=""><img id="frame" alt=""><div id="poster"><img id="pimg" alt=""></div></div>
+<div id="burst"></div>
+<div id="win"><div id="card"></div></div>
+<div id="teams">
+ <div class="team" id="tA" style="--c:#3fa9ff"><div class="pts">0</div></div>
+ <div class="team" id="tB" style="--c:#ff4f8b"><div class="pts">0</div></div>
+ <div class="team" id="tC" style="--c:#4fe08a"><div class="pts">0</div></div>
+ <div class="team" id="tD" style="--c:#ffd21f"><div class="pts">0</div></div>
+</div>
+<div id="hud">
+ <div id="left"><div id="title"></div><div id="hint"></div></div>
+ <div id="center"><div id="timer"></div><div id="bar"><div id="fill"></div></div></div>
+ <div id="right"><kbd>Invio</kbd> pausa / riprendi · <kbd>→</kbd> poster / prossimo<br><kbd>R</kbd> ricomincia · <kbd>F</kbd> schermo intero · <kbd>M</kbd> audio</div>
+</div>
+<div id="start"><h1>Movie Quiz</h1></div>
+<script>
+const DATA = [{"n": 1020, "f": "frames/1020.jpg", "t": "Indiana Jones e il tempio maledetto"}, {"n": 1147, "f": "frames/1147.jpg", "t": "Aladdin (1992)"}, {"n": 1181, "f": "frames/1181.jpg", "t": "Beetlejuice - Spiritello porcello"}, {"n": 1341, "f": "frames/1341.jpg", "t": "Trappola di cristallo (Die Hard)"}, {"n": 1371, "f": "frames/1371.jpg", "t": "Quattro matrimoni e un funerale"}, {"n": 1388, "f": "frames/1388.jpg", "t": "Benvenuti al Sud"}, {"n": 1408, "f": "frames/1408.jpg", "t": "Mrs. Doubtfire"}, {"n": 1409, "f": "frames/1409.jpg", "t": "Rambo"}, {"n": 1418, "f": "frames/1418.jpg", "t": "Ant-Man"}, {"n": 1432, "f": "frames/1432.jpg", "t": "Minority Report"}, {"n": 1447, "f": "frames/1447.jpg", "t": "Willy Wonka e la fabbrica di cioccolato (1971)"}, {"n": 1492, "f": "frames/1492.jpg", "t": "Tempi moderni"}, {"n": 1527, "f": "frames/1527.jpg", "t": "Barry Lyndon"}, {"n": 1599, "f": "frames/1599.jpg", "t": "The Rock"}, {"n": 1603, "f": "frames/1603.jpg", "t": "Il dottor Stranamore"}, {"n": 1621, "f": "frames/1621.jpg", "t": "Full Metal Jacket"}, {"n": 1673, "f": "frames/1673.jpg", "t": "Insomnia (2002)"}, {"n": 1727, "f": "frames/1727.jpg", "t": "Crimson Peak"}, {"n": 1849, "f": "frames/1849.jpg", "t": "La principessa Mononoke"}, {"n": 1850, "f": "frames/1850.jpg", "t": "Paura e delirio a Las Vegas"}, {"n": 1918, "f": "frames/1918.jpg", "t": "Mean Girls"}, {"n": 1920, "f": "frames/1920.jpg", "t": "A qualcuno piace caldo"}, {"n": 1926, "f": "frames/1926.jpg", "t": "The Lone Ranger"}, {"n": 1970, "f": "frames/1970.jpg", "t": "Le iene"}, {"n": 1978, "f": "frames/1978.jpg", "t": "Il diario di Bridget Jones"}, {"n": 1980, "f": "frames/1980.jpg", "t": "La storia infinita"}, {"n": 1998, "f": "frames/1998.jpg", "t": "Dirty Dancing"}, {"n": 2085, "f": "frames/2085.jpg", "t": "Django Unchained"}, {"n": 2103, "f": "frames/2103.jpg", "t": "Il diavolo veste Prada 2"}, {"n": 2107, "f": "frames/2107.jpg", "t": "Alien 3"}, {"n": 2123, "f": "frames/2123.jpg", "t": "Il gladiatore"}, {"n": 2141, "f": "frames/2141.jpg", "t": "Guerre stellari (1977)"}, {"n": 2205, "f": "frames/2205.jpg", "t": "Spider-Man (da verificare quale)"}, {"n": 2227, "f": "frames/2227.jpg", "t": "Alla ricerca di Nemo"}, {"n": 2230, "f": "frames/2230.jpg", "t": "Hocus Pocus"}, {"n": 2256, "f": "frames/2256.jpg", "t": "Non è un paese per vecchi"}, {"n": 2291, "f": "frames/2291.jpg", "t": "Gomorra"}, {"n": 2329, "f": "frames/2329.jpg", "t": "Grease"}, {"n": 2355, "f": "frames/2355.jpg", "t": "Karate Kid"}, {"n": 2419, "f": "frames/2419.jpg", "t": "Il mistero di Sleepy Hollow"}, {"n": 2422, "f": "frames/2422.jpg", "t": "Baby Driver - Il genio della fuga"}, {"n": 2433, "f": "frames/2433.jpg", "t": "Hulk"}, {"n": 2455, "f": "frames/2455.jpg", "t": "Hunger Games"}, {"n": 2481, "f": "frames/2481.jpg", "t": "Hercules (1997)"}, {"n": 2530, "f": "frames/2530.jpg", "t": "Pretty Woman"}, {"n": 2543, "f": "frames/2543.jpg", "t": "Hook - Capitan Uncino"}, {"n": 2555, "f": "frames/2555.jpg", "t": "Shining"}, {"n": 2570, "f": "frames/2570.jpg", "t": "Inside Out (da verificare 1 o 2)"}, {"n": 2585, "f": "frames/2585.jpg", "t": "Come farsi lasciare in 10 giorni"}, {"n": 2787, "f": "frames/2787.jpg", "t": "American Beauty"}, {"n": 2793, "f": "frames/2793.jpg", "t": "Bohemian Rhapsody"}, {"n": 2833, "f": "frames/2833.jpg", "t": "Mary Poppins"}, {"n": 2945, "f": "frames/2945.jpg", "t": "I soliti ignoti"}, {"n": 2948, "f": "frames/2948.jpg", "t": "Fight Club"}, {"n": 2958, "f": "frames/2958.jpg", "t": "Lo squalo"}, {"n": 3014, "f": "frames/3014.jpg", "t": "Whiplash"}, {"n": 3054, "f": "frames/3054.jpg", "t": "Il Grinch"}, {"n": 3125, "f": "frames/3125.jpg", "t": "Nightmare - Dal profondo della notte"}, {"n": 3146, "f": "frames/3146.jpg", "t": "Batman - Il ritorno"}, {"n": 3187, "f": "frames/3187.jpg", "t": "La vita è bella"}, {"n": 3198, "f": "frames/3198.jpg", "t": "La carica dei 101 (1961)"}, {"n": 3244, "f": "frames/3244.jpg", "t": "Romeo + Giulietta di William Shakespeare"}, {"n": 3255, "f": "frames/3255.jpg", "t": "Toro scatenato"}, {"n": 3315, "f": "frames/3315.jpg", "t": "Oppenheimer"}, {"n": 3328, "f": "frames/3328.jpg", "t": "Spider-Man: Across the Spider-Verse"}, {"n": 3333, "f": "frames/3333.jpg", "t": "Harry Potter e la camera dei segreti"}, {"n": 3373, "f": "frames/3373.jpg", "t": "L'alba dei morti dementi (Shaun of the Dead)"}, {"n": 3398, "f": "frames/3398.jpg", "t": "Prometheus"}, {"n": 3423, "f": "frames/3423.jpg", "t": "Cast Away"}, {"n": 3427, "f": "frames/3427.jpg", "t": "Barbie"}, {"n": 3461, "f": "frames/3461.jpg", "t": "Moonrise Kingdom"}, {"n": 3472, "f": "frames/3472.jpg", "t": "Aladdin"}, {"n": 3528, "f": "frames/3528.jpg", "t": "L'uomo d'acciaio"}, {"n": 3531, "f": "frames/3531.jpg", "t": "L'era glaciale 3 - L'alba dei dinosauri"}, {"n": 3545, "f": "frames/3545.jpg", "t": "2001: Odissea nello spazio"}, {"n": 3576, "f": "frames/3576.jpg", "t": "Hitch - Lui sì che capisce le donne"}, {"n": 3587, "f": "frames/3587.jpg", "t": "Star Wars: Episodio III - La vendetta dei Sith"}, {"n": 3649, "f": "frames/3649.jpg", "t": "The Truman Show"}, {"n": 3651, "f": "frames/3651.jpg", "t": "Seven"}, {"n": 3679, "f": "frames/3679.jpg", "t": "Man on the Moon"}, {"n": 3713, "f": "frames/3713.jpg", "t": "Marty Supreme"}, {"n": 3729, "f": "frames/3729.jpg", "t": "C'è ancora domani"}, {"n": 3801, "f": "frames/3801.jpg", "t": "Una pallottola spuntata"}, {"n": 3828, "f": "frames/3828.jpg", "t": "Pirati dei Caraibi - Ai confini del mondo"}, {"n": 3842, "f": "frames/3842.jpg", "t": "È stata la mano di Dio"}, {"n": 3850, "f": "frames/3850.jpg", "t": "Le follie dell'imperatore"}, {"n": 3945, "f": "frames/3945.jpg", "t": "Il cavaliere oscuro"}, {"n": 3959, "f": "frames/3959.jpg", "t": "Le avventure del barone di Münchausen"}, {"n": 3960, "f": "frames/3960.jpg", "t": "Big Fish - Le storie di una vita incredibile"}, {"n": 3971, "f": "frames/3971.jpg", "t": "Ricomincio da capo"}, {"n": 3978, "f": "frames/3978.jpg", "t": "Starship Troopers - Fanteria dello spazio"}, {"n": 4045, "f": "frames/4045.jpg", "t": "Taxi Driver"}, {"n": 4106, "f": "frames/4106.jpg", "t": "Il favoloso mondo di Amélie"}, {"n": 4116, "f": "frames/4116.jpg", "t": "Star Wars: Episodio I - La minaccia fantasma"}, {"n": 4168, "f": "frames/4168.jpg", "t": "Mad Max: Fury Road"}, {"n": 4231, "f": "frames/4231.jpg", "t": "Apocalypto"}, {"n": 4295, "f": "frames/4295.jpg", "t": "Avatar"}, {"n": 4328, "f": "frames/4328.jpg", "t": "Scream"}, {"n": 4388, "f": "frames/4388.jpg", "t": "Terminator 2"}, {"n": 4407, "f": "frames/4407.jpg", "t": "Il silenzio degli innocenti"}, {"n": 4461, "f": "frames/4461.jpg", "t": "La famiglia Addams"}, {"n": 4463, "f": "frames/4463.jpg", "t": "Challengers"}, {"n": 4484, "f": "frames/4484.jpg", "t": "A Star Is Born (2018)"}, {"n": 4580, "f": "frames/4580.jpg", "t": "Kill Bill: Volume 1"}, {"n": 4589, "f": "frames/4589.jpg", "t": "Secret Window"}, {"n": 4631, "f": "frames/4631.jpg", "t": "L'esorcista"}, {"n": 4640, "f": "frames/4640.jpg", "t": "American Sniper"}, {"n": 4701, "f": "frames/4701.jpg", "t": "Apocalypse Now"}, {"n": 4715, "f": "frames/4715.jpg", "t": "Asteroid City"}, {"n": 4717, "f": "frames/4717.jpg", "t": "Ocean's Eleven"}, {"n": 4754, "f": "frames/4754.jpg", "t": "Saw - L'enigmista"}, {"n": 4779, "f": "frames/4779.jpg", "t": "Coraline e la porta magica"}, {"n": 4805, "f": "frames/4805.jpg", "t": "Edward mani di forbice"}, {"n": 4904, "f": "frames/4904.jpg", "t": "The Holdovers - Lezioni di vita"}, {"n": 4915, "f": "frames/4915.jpg", "t": "Mamma, ho perso l'aereo"}, {"n": 4920, "f": "frames/4920.jpg", "t": "Deadpool"}, {"n": 4968, "f": "frames/4968.jpg", "t": "Chi ha incastrato Roger Rabbit"}, {"n": 4979, "f": "frames/4979.jpg", "t": "C'è posta per te"}, {"n": 5049, "f": "frames/5049.jpg", "t": "L'estranea"}, {"n": 5107, "f": "frames/5107.jpg", "t": "Follemente"}, {"n": 5117, "f": "frames/5117.jpg", "t": "L'arte di vincere (Moneyball)"}, {"n": 5153, "f": "frames/5153.jpg", "t": "La sposa cadavere"}, {"n": 5163, "f": "frames/5163.jpg", "t": "Forrest Gump"}, {"n": 5171, "f": "frames/5171.jpg", "t": "Alice in Wonderland"}, {"n": 5220, "f": "frames/5220.jpg", "t": "Tron: Legacy"}, {"n": 5257, "f": "frames/5257.jpg", "t": "The Menu"}, {"n": 5291, "f": "frames/5291.jpg", "t": "Le ali della libertà"}, {"n": 5337, "f": "frames/5337.jpg", "t": "Pretty Princess"}, {"n": 5349, "f": "frames/5349.jpg", "t": "Harry, ti presento Sally..."}, {"n": 5366, "f": "frames/5366.jpg", "t": "Hot Fuzz"}, {"n": 5382, "f": "frames/5382.jpg", "t": "I segreti di Brokeback Mountain"}, {"n": 5397, "f": "frames/5397.jpg", "t": "Gravity"}, {"n": 5421, "f": "frames/5421.jpg", "t": "Top Gun"}, {"n": 5452, "f": "frames/5452.jpg", "t": "L'Impero colpisce ancora"}, {"n": 5516, "f": "frames/5516.jpg", "t": "Planet Terror"}, {"n": 5522, "f": "frames/5522.jpg", "t": "Perfetti sconosciuti"}, {"n": 5526, "f": "frames/5526.jpg", "t": "Il buono, il brutto, il cattivo"}, {"n": 5557, "f": "frames/5557.jpg", "t": "10 cose che odio di te"}, {"n": 5610, "f": "frames/5610.jpg", "t": "Get Out"}, {"n": 5699, "f": "frames/5699.jpg", "t": "Machete"}, {"n": 5718, "f": "frames/5718.jpg", "t": "Gli Aristogatti"}, {"n": 5732, "f": "frames/5732.jpg", "t": "Il libro della giungla (2016)"}, {"n": 5739, "f": "frames/5739.jpg", "t": "Gangster Story (Bonnie and Clyde)"}, {"n": 5769, "f": "frames/5769.jpg", "t": "Alice nel paese delle meraviglie (1951)"}, {"n": 5781, "f": "frames/5781.jpg", "t": "La bella e la bestia"}, {"n": 5786, "f": "frames/5786.jpg", "t": "Il padrino"}, {"n": 5839, "f": "frames/5839.jpg", "t": "Ratatouille"}, {"n": 5859, "f": "frames/5859.jpg", "t": "Scott Pilgrim vs. the World"}, {"n": 5918, "f": "frames/5918.jpg", "t": "Pacific Rim"}, {"n": 5973, "f": "frames/5973.jpg", "t": "Titanic"}, {"n": 6036, "f": "frames/6036.jpg", "t": "The Social Network"}, {"n": 6100, "f": "frames/6100.jpg", "t": "Re per una notte"}, {"n": 6119, "f": "frames/6119.jpg", "t": "Tenet"}, {"n": 6163, "f": "frames/6163.jpg", "t": "Se mi lasci ti cancello"}, {"n": 6166, "f": "frames/6166.jpg", "t": "La bella addormentata nel bosco"}, {"n": 6188, "f": "frames/6188.jpg", "t": "Pulp Fiction"}, {"n": 6244, "f": "frames/6244.jpg", "t": "Fuga per la vittoria"}, {"n": 6269, "f": "frames/6269.jpg", "t": "Resident Evil: Retribution"}, {"n": 6335, "f": "frames/6335.jpg", "t": "Essere John Malkovich"}, {"n": 6365, "f": "frames/6365.jpg", "t": "Grand Budapest Hotel"}, {"n": 6448, "f": "frames/6448.jpg", "t": "Matrix"}, {"n": 6460, "f": "frames/6460.jpg", "t": "Frozen - Il regno di ghiaccio"}, {"n": 6461, "f": "frames/6461.jpg", "t": "Jurassic Park (da verificare quale)"}, {"n": 6471, "f": "frames/6471.jpg", "t": "Beetlejuice Beetlejuice"}, {"n": 6481, "f": "frames/6481.jpg", "t": "The Disaster Artist"}, {"n": 6489, "f": "frames/6489.jpg", "t": "Trainspotting"}, {"n": 6494, "f": "frames/6494.jpg", "t": "Monsters & Co."}, {"n": 6505, "f": "frames/6505.jpg", "t": "1917"}, {"n": 6675, "f": "frames/6675.jpg", "t": "Revenant - Redivivo"}, {"n": 6723, "f": "frames/6723.jpg", "t": "Jesus Christ Superstar"}, {"n": 6724, "f": "frames/6724.jpg", "t": "Vacanze romane"}, {"n": 6765, "f": "frames/6765.jpg", "t": "Wonka"}, {"n": 6840, "f": "frames/6840.jpg", "t": "Mister Hula Hoop"}, {"n": 6863, "f": "frames/6863.jpg", "t": "La forma dell'acqua"}, {"n": 6942, "f": "frames/6942.jpg", "t": "La sirenetta"}, {"n": 7008, "f": "frames/7008.jpg", "t": "La La Land"}, {"n": 7196, "f": "frames/7196.jpg", "t": "Prova a prendermi"}, {"n": 7212, "f": "frames/7212.jpg", "t": "Inception"}, {"n": 7228, "f": "frames/7228.jpg", "t": "John Wick 3 - Parabellum"}, {"n": 7258, "f": "frames/7258.jpg", "t": "Il marchese del Grillo"}, {"n": 7269, "f": "frames/7269.jpg", "t": "Il laureato"}, {"n": 7305, "f": "frames/7305.jpg", "t": "Psyco"}, {"n": 7312, "f": "frames/7312.jpg", "t": "Smetto quando voglio"}, {"n": 7377, "f": "frames/7377.jpg", "t": "Scemo & più scemo"}, {"n": 7420, "f": "frames/7420.jpg", "t": "Conan il distruttore"}, {"n": 7434, "f": "frames/7434.jpg", "t": "The Mask - Da zero a mito"}, {"n": 7440, "f": "frames/7440.jpg", "t": "Una notte da leoni"}, {"n": 7476, "f": "frames/7476.jpg", "t": "Shutter Island"}, {"n": 7509, "f": "frames/7509.jpg", "t": "Il fantasma dell'Opera (2004)"}, {"n": 7564, "f": "frames/7564.jpg", "t": "Ghostbusters"}, {"n": 7630, "f": "frames/7630.jpg", "t": "Ritorno al futuro - Parte II"}, {"n": 7647, "f": "frames/7647.jpg", "t": "Harry Potter e i doni della morte - Parte 1"}, {"n": 7669, "f": "frames/7669.jpg", "t": "Magic Mike XXL"}, {"n": 7688, "f": "frames/7688.jpg", "t": "Anastasia (1997)"}, {"n": 7710, "f": "frames/7710.jpg", "t": "Mr. Crocodile Dundee"}, {"n": 7761, "f": "frames/7761.jpg", "t": "Notting Hill"}, {"n": 7770, "f": "frames/7770.jpg", "t": "Hunger Games"}, {"n": 7804, "f": "frames/7804.jpg", "t": "Animali notturni"}, {"n": 7846, "f": "frames/7846.jpg", "t": "Prima ti sposo, poi ti rovino"}, {"n": 7880, "f": "frames/7880.jpg", "t": "Lei (Her)"}, {"n": 7909, "f": "frames/7909.jpg", "t": "E.T. l'extra-terrestre"}, {"n": 8099, "f": "frames/8099.jpg", "t": "Dune - Parte due"}, {"n": 8108, "f": "frames/8108.jpg", "t": "Blade"}, {"n": 8153, "f": "frames/8153.jpg", "t": "Il quinto elemento"}, {"n": 8163, "f": "frames/8163.jpg", "t": "Up"}, {"n": 8165, "f": "frames/8165.jpg", "t": "Il mio grosso grasso matrimonio greco"}, {"n": 8178, "f": "frames/8178.jpg", "t": "Mission: Impossible - Fallout"}, {"n": 8201, "f": "frames/8201.jpg", "t": "Braveheart"}, {"n": 8204, "f": "frames/8204.jpg", "t": "Love Actually"}, {"n": 8239, "f": "frames/8239.jpg", "t": "Looper"}, {"n": 8252, "f": "frames/8252.jpg", "t": "Odissea (2026)"}, {"n": 8330, "f": "frames/8330.jpg", "t": "Avengers: Endgame"}, {"n": 8350, "f": "frames/8350.jpg", "t": "Orgoglio e pregiudizio (2005)"}, {"n": 8391, "f": "frames/8391.jpg", "t": "Via col vento"}, {"n": 8506, "f": "frames/8506.jpg", "t": "Aliens - Scontro finale"}, {"n": 8555, "f": "frames/8555.jpg", "t": "Piume di struzzo"}, {"n": 8594, "f": "frames/8594.jpg", "t": "Zootropolis 2"}, {"n": 8601, "f": "frames/8601.jpg", "t": "Cry-Baby"}, {"n": 8650, "f": "frames/8650.jpg", "t": "Kick-Ass"}, {"n": 8663, "f": "frames/8663.jpg", "t": "I soliti sospetti"}, {"n": 8693, "f": "frames/8693.jpg", "t": "Burn After Reading"}, {"n": 8753, "f": "frames/8753.jpg", "t": "Avatar - La via dell'acqua"}, {"n": 8776, "f": "frames/8776.jpg", "t": "Arrival"}, {"n": 8795, "f": "frames/8795.jpg", "t": "La grande bellezza"}, {"n": 8798, "f": "frames/8798.jpg", "t": "V per Vendetta"}, {"n": 8911, "f": "frames/8911.jpg", "t": "Rogue One: A Star Wars Story"}, {"n": 8957, "f": "frames/8957.jpg", "t": "Interstellar"}, {"n": 8982, "f": "frames/8982.jpg", "t": "The Substance"}, {"n": 8992, "f": "frames/8992.jpg", "t": "King Kong (1933)"}, {"n": 9034, "f": "frames/9034.jpg", "t": "Fast & Furious (da verificare quale)"}, {"n": 9046, "f": "frames/9046.jpg", "t": "Lo chiamavano Trinità..."}, {"n": 9158, "f": "frames/9158.jpg", "t": "Excalibur"}, {"n": 9166, "f": "frames/9166.jpg", "t": "Fargo"}, {"n": 9207, "f": "frames/9207.jpg", "t": "Zardoz"}, {"n": 9284, "f": "frames/9284.jpg", "t": "Armageddon"}, {"n": 9296, "f": "frames/9296.jpg", "t": "Skyfall"}, {"n": 9377, "f": "frames/9377.jpg", "t": "C'era una volta a... Hollywood"}, {"n": 9401, "f": "frames/9401.jpg", "t": "La fabbrica di cioccolato (2005)"}, {"n": 9415, "f": "frames/9415.jpg", "t": "The Prestige"}, {"n": 9435, "f": "frames/9435.jpg", "t": "Thelma & Louise"}, {"n": 9561, "f": "frames/9561.jpg", "t": "Birdman"}, {"n": 9563, "f": "frames/9563.jpg", "t": "The Substance"}, {"n": 9598, "f": "frames/9598.jpg", "t": "Parasite"}, {"n": 9621, "f": "frames/9621.jpg", "t": "Una vita al massimo (True Romance)"}, {"n": 9691, "f": "frames/9691.jpg", "t": "Il cacciatore"}, {"n": 9710, "f": "frames/9710.jpg", "t": "Dunkirk"}, {"n": 9754, "f": "frames/9754.jpg", "t": "Tre manifesti a Ebbing, Missouri"}, {"n": 9799, "f": "frames/9799.jpg", "t": "Povere creature!"}, {"n": 9861, "f": "frames/9861.jpg", "t": "American Psycho"}, {"n": 9932, "f": "frames/9932.jpg", "t": "Il mago di Oz"}, {"n": 9992, "f": "frames/9992.jpg", "t": "Il settimo sigillo"}];
+const SECONDS = 12, ZOOM = 4;
+let order=[], i=0, state='start', t0=0, raf=null;
+const $=id=>document.getElementById(id);
+function shuffle(a){for(let k=a.length-1;k>0;k--){const j=Math.floor(Math.random()*(k+1));[a[k],a[j]]=[a[j],a[k]];}return a;}
+// velocita di zoom: lenta 0-3 s, veloce 3-10 s, lenta 10-12 s, con raccordi morbidi (curva integrata e normalizzata)
+const sm=(a,b,x)=>{const t=Math.max(0,Math.min(1,(x-a)/(b-a)));return t*t*(3-2*t);};
+const STEPS=1200, CURVE=(()=>{const v=[],c=[0];
+  for(let k=0;k<=STEPS;k++){const t=k/STEPS*SECONDS;
+    const w=sm(1.8,4.2,t)*(1-sm(8.8,11.2,t));
+    v.push((0.18+0.82*w)*sm(-0.6,0.6,t)*(1-sm(11.2,12,t)));}
+  for(let k=1;k<=STEPS;k++) c.push(c[k-1]+(v[k]+v[k-1])/2);
+  return c.map(x=>x/c[STEPS]);})();
+function scaleAt(el){
+  const x=Math.max(0,Math.min(1,el/SECONDS))*STEPS, k=Math.floor(x), f=x-k;
+  const p=k>=STEPS?1:CURVE[k]+(CURVE[k+1]-CURVE[k])*f;
+  return Math.exp(Math.log(ZOOM)*(1-p));
+}
+function begin(){order=shuffle(DATA.slice()); i=0; $('start').style.display='none'; showFrame();}
+function showFrame(){
+  const d=order[i]; state='timer'; document.body.classList.remove('poster');
+  $('poster').style.display='none'; $('bg').style.display='none';
+  const f=$('frame'); f.style.display=''; f.style.transform=`scale(${ZOOM})`; f.src=d.f;
+   $('title').textContent='';
+  document.body.classList.remove('ready'); $('bar').style.visibility='visible';
+  $('hint').innerHTML='';
+  const go=()=>{t0=performance.now(); cancelAnimationFrame(raf); musicStart(); tick();};
+  if(f.complete && f.naturalWidth) go(); else {f.onload=go; f.onerror=go;}
+}
+function tick(){
+  const el=(performance.now()-t0)/1000, left=Math.max(0,SECONDS-el);
+  $('frame').style.transform=`scale(${scaleAt(el)})`;
+  $('timer').textContent=Math.ceil(left); $('fill').style.width=(left/SECONDS*100)+'%';
+  if(left<=0){timeUp();return;} raf=requestAnimationFrame(tick);
+}
+function timeUp(){cancelAnimationFrame(raf); state='ready'; $('frame').style.transform='scale(1)';
+  $('timer').textContent=''; $('fill').style.width='0%'; document.body.classList.add('ready');
+  $('hint').innerHTML='';}
+function showPoster(){ musicStop();
+  const d=order[i]; state='poster'; document.body.classList.add('poster');
+  $('frame').style.display='none'; const bg=$('bg'); bg.src=d.f; bg.style.display='';
+  $('poster').style.display='flex'; const p=$('pimg'); p.style.display=''; p.onerror=()=>{p.style.display='none'}; p.src='poster/'+d.n+'.jpg';
+  $('title').textContent=d.t; $('timer').textContent=''; $('bar').style.visibility='hidden';
+  $('hint').innerHTML='';
+}
+
+// ===== Musica originale "spy jazz" generata dal browser (12 s = 6 battute a 120 bpm) =====
+let AC=null, mus=null, muted=false;
+const BPM=100, BEAT=60/BPM, SW=0.5, BARS=5; // 5 battute a 100 bpm = 12 s, andamento dritto e lento
+const hz=m=>440*Math.pow(2,(m-69)/12);
+const pos=(bar,b)=>(bar*4+b)*BEAT;
+// basso cupo in do minore, con tritono e discesa cromatica
+const BASS=[[36,null,39,null],[38,null,35,null],[36,null,42,null],[41,null,40,null],[36,null,null,null]];
+// melodia originale, registro basso, intervalli diminuiti
+const MEL=[
+ [[1,60,.6],[2,63,.6],[3,66,1.1]],
+ [[1,65,.35],[1.5,63,.35],[2,62,1.6]],
+ [[0.5,60,.35],[1,63,.35],[2,67,.4],[2.5,68,1.3]],
+ [[1,67,.4],[2,66,.4],[3,63,1.0]],
+ [[0,60,2.6]]];
+function voice(out,t,f,d,type,cut,vol,vib){
+  const o=AC.createOscillator(), g=AC.createGain(), lp=AC.createBiquadFilter();
+  o.type=type; o.frequency.setValueAtTime(f,t); lp.type='lowpass'; lp.frequency.value=cut;
+  if(vib){const l=AC.createOscillator(),lg=AC.createGain(); l.frequency.value=5.5; lg.gain.value=f*0.012; l.connect(lg).connect(o.frequency); l.start(t+0.12); l.stop(t+d+0.2);}
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+0.02); g.gain.setTargetAtTime(vol*0.6,t+0.05,0.1);
+  g.gain.setTargetAtTime(0,t+d,0.06);
+  o.connect(lp).connect(g).connect(out); o.start(t); o.stop(t+d+0.4);
+}
+function brush(out,t,vol,len){
+  const n=AC.createBufferSource(), b=AC.createBuffer(1,AC.sampleRate*len,AC.sampleRate), d=b.getChannelData(0);
+  for(let k=0;k<d.length;k++) d[k]=(Math.random()*2-1)*Math.pow(1-k/d.length,2);
+  const hp=AC.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=3500; const g=AC.createGain(); g.gain.value=vol;
+  n.buffer=b; n.connect(hp).connect(g).connect(out); n.start(t);
+}
+function musicStart(){
+  musicStop(); if(muted) return;
+  if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)();
+  if(AC.state==='suspended') AC.resume();
+  const out=AC.createGain(); out.gain.value=0.5; out.connect(AC.destination);
+  const t0=AC.currentTime+0.05, END=SECONDS;
+  // WHOOSH: rumore filtrato che si gonfia e "sfreccia" seguendo la curva dello zoom
+  const len=Math.ceil(AC.sampleRate*(END+0.5)), buf=AC.createBuffer(2,len,AC.sampleRate);
+  for(let ch=0;ch<2;ch++){const d=buf.getChannelData(ch); let last=0; for(let k=0;k<len;k++){const w=Math.random()*2-1; last=(last+0.04*w)/1.04; d[k]=w*0.5+last*3;}}
+  const src=AC.createBufferSource(); src.buffer=buf;
+  const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.Q.value=1.3;
+  const lp=AC.createBiquadFilter(); lp.type='lowpass';
+  const g=AC.createGain(), pan=AC.createStereoPanner?AC.createStereoPanner():null;
+  src.connect(bp).connect(lp).connect(g); if(pan){g.connect(pan).connect(out);} else g.connect(out);
+  for(let k=0;k<=120;k++){const t=k/120*END, p=CURVE[Math.round(k/120*STEPS)], sp=k?(CURVE[Math.round(k/120*STEPS)]-CURVE[Math.round((k-1)/120*STEPS)])*120:0;
+    bp.frequency.setValueAtTime(180+2600*Math.pow(p,1.4),t0+t); lp.frequency.setValueAtTime(900+5000*p,t0+t);
+    const env=Math.min(1,t/1.2)*Math.min(1,(END-t)/1.6); g.gain.setValueAtTime(Math.max(0.0001,(0.12+1.6*Math.min(1,sp/2.2))*env*0.9),t0+t);
+    if(pan) pan.pan.setValueAtTime(Math.sin(t*0.9)*0.35,t0+t);}
+  src.start(t0); src.stop(t0+END+0.2);
+  // rombo grave sotto
+  const o=AC.createOscillator(), og=AC.createGain(), ol=AC.createBiquadFilter(); o.type='sawtooth'; o.frequency.setValueAtTime(38,t0); o.frequency.linearRampToValueAtTime(55,t0+END);
+  ol.type='lowpass'; ol.frequency.value=140; og.gain.setValueAtTime(0,t0); og.gain.linearRampToValueAtTime(0.12,t0+3); og.gain.linearRampToValueAtTime(0.2,t0+8); og.gain.linearRampToValueAtTime(0,t0+END);
+  o.connect(ol).connect(og).connect(out); o.start(t0); o.stop(t0+END+0.1);
+  mus=out;
+}
+function musicStop(){ if(mus&&AC){ const g=mus; g.gain.setTargetAtTime(0,AC.currentTime,0.08); setTimeout(()=>g.disconnect(),600);} mus=null; if(AC&&AC.state==='suspended') AC.resume(); }
+function musicPause(on){ if(!AC) return; if(on) AC.suspend(); else AC.resume(); }
+
+let pausedAt=null;
+function pauseToggle(){
+  if(state!=='timer') return;
+  if(pausedAt===null){ pausedAt=performance.now(); cancelAnimationFrame(raf); document.body.classList.add('paused'); musicPause(true); }
+  else { t0+=performance.now()-pausedAt; pausedAt=null; document.body.classList.remove('paused'); musicPause(false); tick(); }
+}
+function advance(){
+  if(state==='timer'||state==='ready'){ cancelAnimationFrame(raf); pausedAt=null; document.body.classList.remove('paused'); showPoster(); }
+  else if(state==='poster' && i+1<order.length){ i++; showFrame(); }
+}
+document.addEventListener('keydown',e=>{
+  const k=e.key.toLowerCase();
+  if(state==='start'){ if(e.key==='Enter'||e.key==='ArrowRight') begin(); else if(k==='f') fs(); return; }
+  if(e.key==='Enter') pauseToggle();
+  else if(e.key==='ArrowRight') advance();
+  else if(k==='r'){ pausedAt=null; document.body.classList.remove('paused'); begin(); }
+  else if(k==='f') fs();
+  else if(k==='m'){ muted=!muted; if(muted) musicStop(); }
+});
+function fs(){ if(!document.fullscreenElement) document.documentElement.requestFullscreen().catch(()=>{}); else document.exitFullscreen(); }
+setInterval(()=>{if(order[i+1]) new Image().src=order[i+1].f;},2000);
+
+// ===== Punteggi squadre =====
+const TEAMS=['A','B','C','D'];
+let SCORE={A:0,B:0,C:0,D:0};
+try{const v=JSON.parse(localStorage.getItem('moviequiz_score')); if(v) SCORE=Object.assign(SCORE,v);}catch(e){}
+function drawScores(){TEAMS.forEach(t=>{document.querySelector('#t'+t+' .pts').textContent=SCORE[t];}); try{localStorage.setItem('moviequiz_score',JSON.stringify(SCORE));}catch(e){}}
+function addPoint(t,d){
+  SCORE[t]=Math.max(0,SCORE[t]+d); drawScores();
+  const el=document.getElementById('t'+t); el.classList.remove('up','down'); void el.offsetWidth; el.classList.add(d>0?'up':'down');
+  const f=document.createElement('div'); f.className='fly'+(d<0?' neg':''); f.textContent=d>0?'+1':'−1'; el.appendChild(f); setTimeout(()=>f.remove(),1000);
+  if(d>0){const c=getComputedStyle(el).getPropertyValue('--c'); const b=document.getElementById('burst');
+    b.style.background=`radial-gradient(circle at 92% 50%, ${c} 0%, transparent 55%)`; b.classList.remove('on'); void b.offsetWidth; b.classList.add('on'); scoreSound(true);} else scoreSound(false);
+}
+function scoreSound(up){ if(muted) return; try{ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); if(AC.state==='suspended') return;
+  const t=AC.currentTime, g=AC.createGain(); g.connect(AC.destination); g.gain.setValueAtTime(0.18,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.5);
+  (up?[72,79]:[67,60]).forEach((m,j)=>{const o=AC.createOscillator(); o.type='triangle'; o.frequency.value=hz(m); o.connect(g); o.start(t+j*0.09); o.stop(t+0.5);}); }catch(e){} }
+document.addEventListener('keydown',e=>{
+  const map={'1':['A',1],'2':['B',1],'3':['C',1],'4':['A',-1],'5':['B',-1],'6':['C',-1],'7':['D',1],'8':['D',-1]};
+  if(map[e.key]){ addPoint(...map[e.key]); e.stopImmediatePropagation(); }
+  else if(e.key==='0'){ SCORE={A:0,B:0,C:0,D:0}; drawScores(); }
+},true);
+drawScores();
+
+// ===== Proclamazione vincitore: Maiuscolo + Invio =====
+const NAMES={A:'AZZURRA',B:'ROSA',C:'VERDE',D:'GIALLA'};
+const COL=t=>getComputedStyle(document.getElementById('t'+t)).getPropertyValue('--c').trim();
+function showWinner(){
+  const max=Math.max(...TEAMS.map(t=>SCORE[t])), top=TEAMS.filter(t=>SCORE[t]===max);
+  const card=document.getElementById('card');
+  if(top.length===1){const t=top[0]; card.style.setProperty('--c',COL(t));
+    card.innerHTML=`<div class="l1">VINCE LA SQUADRA</div><div class="l2">${NAMES[t]}</div><div class="l3">con ${max} punt${max===1?'o':'i'}</div>`;}
+  else {card.style.setProperty('--c','#fff');
+    card.innerHTML=`<div class="l1">PAREGGIO</div><div class="sw">${top.map(t=>`<i style="--c:${COL(t)}"></i>`).join('')}</div><div class="l3">${top.map(t=>NAMES[t]).join(' · ')} · ${max} punt${max===1?'o':'i'}</div>`;}
+  document.getElementById('win').classList.add('on');
+  cancelAnimationFrame(raf); if(state==='timer'&&pausedAt===null){pausedAt=performance.now(); document.body.classList.add('paused');} musicStop();
+  const cols=top.map(COL);
+  for(let k=0;k<140;k++){const c=document.createElement('div'); c.className='conf';
+    c.style.left=Math.random()*100+'vw'; c.style.background=cols[k%cols.length]; c.style.animationDuration=(2.5+Math.random()*2.5)+'s'; c.style.animationDelay=(Math.random()*1.2)+'s';
+    document.body.appendChild(c); setTimeout(()=>c.remove(),6000);}
+  fanfare();
+}
+function hideWinner(){document.getElementById('win').classList.remove('on');}
+function fanfare(){ if(muted) return; try{ if(!AC) AC=new (window.AudioContext||window.webkitAudioContext)(); AC.resume();
+  const t=AC.currentTime+0.05, g=AC.createGain(); g.gain.value=0.16; g.connect(AC.destination);
+  [[0,60,.15],[0.16,64,.15],[0.32,67,.15],[0.5,72,.9],[0.5,76,.9],[0.5,79,.9]].forEach(([d,m,l])=>{const o=AC.createOscillator(),e=AC.createGain(); o.type='sawtooth'; o.frequency.value=hz(m);
+    const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=2500; e.gain.setValueAtTime(0,t+d); e.gain.linearRampToValueAtTime(1,t+d+0.02); e.gain.setTargetAtTime(0,t+d+l,0.15);
+    o.connect(f).connect(e).connect(g); o.start(t+d); o.stop(t+d+l+1);}); }catch(e){} }
+document.addEventListener('keydown',e=>{
+  const open=document.getElementById('win').classList.contains('on');
+  if(e.key==='Enter'&&e.shiftKey){ open?hideWinner():showWinner(); e.stopImmediatePropagation(); e.preventDefault(); }
+  else if(open&&(e.key==='Escape'||e.key==='Enter'||e.key==='ArrowRight')){ hideWinner(); e.stopImmediatePropagation(); }
+},true);
+</script><div style="position:fixed;left:10px;top:8px;font-size:9px;color:rgba(255,255,255,.45);z-index:20;pointer-events:none">Poster: TMDB · Questo prodotto usa l'API di TMDB ma non è approvato né certificato da TMDB.</div>
+</body></html>
